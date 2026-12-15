@@ -1,0 +1,172 @@
+--!strict
+-- Ober's drop points: houses and places of the game's map data, each with a stop at the kerb of a mainland road and
+-- its door (generated into paradise_taxi_drops_1..n by 500 m cell). Draws candidates in a ring around a point. Nothing is
+-- parsed at load: a loop over all points runs past VISE's execution budget of one run.
+
+export type Point = { x: number, y: number, z: number }
+-- A scenario spot on a house's lot: where, the way it faces (degrees) and the game's scenario there.
+export type Spot = { x: number, y: number, z: number, heading: number, scenario: number }
+-- For a house without a door: the homely scenario spots on its lot (may be none) and a point behind it.
+export type Yard = { back: Point, spots: { Spot } }
+-- `mailbox`: a house whose map data has only its mailbox, given as `door`. `pickup_only`: no door to go in by near
+-- enough (a mailbox house with no house found behind it, a place known by its centre, a door farther than a fare
+-- walks): never a destination. `yard`: a house without a door; its fare goes to a spot on the lot or behind it.
+-- `gate`: a stop on a lane, lot or service road has the point of a public road the route planner starts or ends at
+-- (simulated routes find nothing over those roads; the GPS route does).
+export type Drop = { home: boolean, mailbox: boolean, pickup_only: boolean, x: number, y: number, z: number,
+    heading: number, door: Point, name: string, area: number, label: number, yard: Yard?, gate: Point? }
+
+local data = require("paradise_taxi_drops_all") :: { count: number, homes: number, areas: { number },
+    cells: { { [number]: { { any } } } } }
+
+local M = {}
+
+local CELL = 500
+M.count = data.count
+M.homes = data.homes
+
+vise.log(string.format("paradise_taxi: %d drop points (%d houses, %d places)", M.count, M.homes, M.count - M.homes))
+
+-- Kinds: 0 place, 1 house, 2 house with only a mailbox, 3 place and 4 house without a door near enough, 5 house
+-- without a door (spots on its lot, a point behind it). Fields after the area: name label (0 for a house), gate,
+-- back, spots.
+local function is_home(kind: number): boolean
+    return kind == 1 or kind == 2 or kind == 4 or kind == 5
+end
+
+local function yard_of(r: { any }): Yard?
+    if r[1] ~= 5 then
+        return nil
+    end
+    local b = r[12] :: { number }
+    local spots: { Spot } = {}
+    for _, s in r[13] :: { { number } } do
+        table.insert(spots, { x = s[1] / 10, y = s[2] / 10, z = s[3] / 10, heading = s[4], scenario = s[5] })
+    end
+    return { back = { x = b[1] / 10, y = b[2] / 10, z = b[3] / 10 }, spots = spots }
+end
+
+local function drop_of(r: { any }): Drop
+    local home = is_home(r[1])
+    return {
+        home = home,
+        mailbox = r[1] == 2 or r[1] == 5,
+        pickup_only = r[1] >= 2 and r[1] <= 4,
+        x = r[2] / 10,
+        y = r[3] / 10,
+        z = r[4] / 10,
+        heading = r[5],
+        door = { x = r[6] / 10, y = r[7] / 10, z = r[8] / 10 },
+        area = r[9] or 0,
+        name = if home then "house" else string.format("place %08X", r[10] or 0),
+        label = if home then 0 else r[10] or 0,
+        yard = yard_of(r),
+        gate = if type(r[11]) == "table" then { x = r[11][1] / 10, y = r[11][2] / 10, z = r[11][3] / 10 } else nil,
+    }
+end
+
+-- The text label of an area index of a drop point (0 none).
+function M.area_label(area: number): number
+    return data.areas[area] or 0
+end
+
+-- The area of the drop point nearest to `p` within one cell around it (0 none): where the player is, by the map's
+-- regions, without a region lookup in game.
+function M.area_at(p: Point): number
+    local cx, cy = math.floor(p.x / CELL), math.floor(p.y / CELL)
+    local fx, fy = p.x * 10, p.y * 10
+    local best, best_d2 = 0, math.huge
+    for _, cells in data.cells do
+        for ix = cx - 1, cx + 1 do
+            for iy = cy - 1, cy + 1 do
+                local list = cells[ix * 100000 + iy]
+                if list ~= nil then
+                    for _, row in list do
+                        local dx, dy = row[2] - fx, row[3] - fy
+                        local d2 = dx * dx + dy * dy
+                        if d2 < best_d2 then
+                            best, best_d2 = row[9] or 0, d2
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return best
+end
+
+-- Up to `count` drop points whose stop lies lo..hi metres (straight) from `from`, drawn at random, a house with
+-- weight `home_weight` and a place with `place_weight`. `fresh` gives each drawn one 0 (never) to 1: a point below 1
+-- is taken with that chance, else kept aside and only taken, freshest first, when too few others are left. Only
+-- the drawn ones are checked, so a ring of a thousand points stays within one run's budget. Also how many lay in
+-- the ring and how many drawn ones were set aside.
+type Aside = { drop: Drop, f: number }
+function M.sample(from: Point, lo: number, hi: number, count: number, home_weight: number, place_weight: number,
+    fresh: (Drop) -> number): ({ Drop }, number, number)
+    local rows: { { any } } = {}
+    local r = math.ceil(hi / CELL)
+    local cx, cy = math.floor(from.x / CELL), math.floor(from.y / CELL)
+    local lo2, hi2 = (lo * 10) ^ 2, (hi * 10) ^ 2
+    local fx, fy = from.x * 10, from.y * 10
+    local function collect(list: { { any } })
+        for _, row in list do
+            local dx, dy = row[2] - fx, row[3] - fy
+            local d2 = dx * dx + dy * dy
+            if d2 >= lo2 and d2 <= hi2 then
+                table.insert(rows, row)
+            end
+        end
+    end
+    for _, cells in data.cells do
+        -- Executive trips cover a large sparse grid. Scan the occupied cells
+        -- instead of thousands of empty grid keys, keeping the same ring filter.
+        if r > 8 then
+            for _, list in cells do
+                collect(list)
+            end
+        else
+            for ix = cx - r, cx + r do
+                for iy = cy - r, cy + r do
+                    local list = cells[ix * 100000 + iy]
+                    if list ~= nil then
+                        collect(list)
+                    end
+                end
+            end
+        end
+    end
+    local out: { Drop } = {}
+    local top = math.max(home_weight, place_weight)
+    local tried: { [number]: boolean } = {}
+    local aside: { Aside } = {}
+    local tries = 0
+    while #out < count and tries < count * 6 and tries < #rows * 2 do
+        tries += 1
+        local i = math.random(#rows)
+        local row = rows[i]
+        local w = if is_home(row[1]) then home_weight else place_weight
+        if not tried[i] and math.random() * top < w then
+            tried[i] = true
+            local drop = drop_of(row)
+            local f = fresh(drop)
+            if f >= 1 or (f > 0 and math.random() < f) then
+                table.insert(out, drop)
+            elseif f > 0 then
+                table.insert(aside, { drop = drop, f = f })
+            end
+        end
+    end
+    local set_aside = #aside
+    table.sort(aside, function(a: Aside, b: Aside): boolean
+        return a.f > b.f
+    end)
+    for _, a in aside do
+        if #out >= count then
+            break
+        end
+        table.insert(out, a.drop)
+    end
+    return out, #rows, set_aside
+end
+
+return M

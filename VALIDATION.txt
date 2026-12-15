@@ -1,0 +1,3 @@
+OK: scanned 69 .luau file(s) (569 native name(s), 11 64-bit hash(es)) - 0 error(s), 0 warning(s) [strict]
+
+Offline Python mirror: 604,755 fare/tip scenarios, $4,000 cap verified; exact maximum reachable. Deck weights checked. UI assets unchanged. No in-game or Luau runtime tests performed.
