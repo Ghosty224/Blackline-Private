@@ -10,6 +10,8 @@
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-343B48"></a>
 </p>
 
+<img width="2559" height="1439" alt="image" src="https://github.com/user-attachments/assets/13a35d32-62c0-436c-9e29-e2ab3c4c5180" />
+
 Blackline Private brings a private chauffeur job to GTA VI Recompiled. Go online through a dedicated in-game phone app, accept passenger bookings and earn money by driving customers to their destinations across Leonida.
 
 The app is designed to feel like part of the game's world, with a dark charcoal and gold dashboard, a circular phone icon and its own startup animation. The original RydeMe app remains untouched.
