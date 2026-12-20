@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.3.0 — Phone Kit
+
+- Replaced the cloned Settings tile and picture-based screen with a Phone Kit app.
+- Added a live dashboard, trip receipts, lifetime earnings, driver eligibility feedback and end-shift confirmation.
+- Kept the original job, fare, rating and save logic. Requires Phone Kit 0.3.0 and compatible VISE.
+
 ## v1.2.0 — Executive Journeys
 
 - Expanded planned passenger journeys to four distance bands, from 0.5 to 12 miles.
