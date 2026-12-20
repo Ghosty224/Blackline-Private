@@ -1,3 +1,11 @@
-OK: scanned 69 .luau file(s) (569 native name(s), 11 64-bit hash(es)) - 0 error(s), 0 warning(s) [strict]
+Blackline Private 1.3.0
+Offline checks using Qt WebEngine at 345 × 603 with a simulated phone, storage and driver.
 
-Offline Python mirror: 604,755 fare/tip scenarios, $4,000 cap verified; exact maximum reachable. Deck weights checked. UI assets unchanged. No in-game or Luau runtime tests performed.
+• 40 checks passed in each of three input modes (Phone Kit first, driver first and frozen phone API).
+• The checks covered rapid taps, duplicate events, held repeats, end stops, receipt return, all five brightness choices, shift changes and confirmation.
+• Both the embedded script and external fallback opened at 40% with no valid preference. A saved 80% preference took priority.
+• Tested empty history, a delayed phone API and a rejected optional event subscription.
+• Rendered Home, Trips and Earnings with sample trips for the README.
+• Checked that the player ZIP has one mod root, that the app scripts match and that gameplay, payment, configuration and save modules match v1.3.3. Only the version in log messages changed in the Luau bridge.
+
+No live VODKA, Windows WebView2 or physical controller test was run for this package.
